@@ -1,0 +1,53 @@
+version: "3.8"
+services:
+  redis:
+    image: redis:7.2-alpine
+    container_name: carrearmed_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+
+  web:
+    build: .
+    container_name: carrearmed_web
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - FLASK_ENV=production
+      - REDIS_URL=redis://redis:6379/0
+    ports:
+      - "8000:8000"
+    depends_on:
+      - redis
+
+  worker:
+    build: .
+    container_name: carrearmed_worker
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - FLASK_ENV=production
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      - redis
+    # override default CMD with celery worker
+    command: celery -A app.celery_app.celery worker --loglevel=info --concurrency=2
+
+  flower:
+    image: mher/flower:0.9.7
+    container_name: carrearmed_flower
+    restart: unless-stopped
+    environment:
+      - FLOWER_BASIC_AUTH=admin:admin   # change for security
+    command: flower --broker=redis://redis:6379/0 --port=5555
+    ports:
+      - "5555:5555"
+    depends_on:
+      - redis
+
+volumes:
+  redis-data:
